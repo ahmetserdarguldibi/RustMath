@@ -158,21 +158,24 @@ jobs:
             python tools/check_compatibility.py "target/debug/$exe" --baseline "target/legacy/debug/$exe"
           done
 
-      - name: Check distributed v0.2.0 CLI
+      - name: Check distributed v0.2.0 and v0.3.0 CLIs
         if: runner.os != 'macOS'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          archive=rustmath-v0.2.0-linux-x86_64.tar.gz
+          platform=linux-x86_64.tar.gz
           exe=rustmath-cli
           if [[ "$RUNNER_OS" == Windows ]]; then
-            archive=rustmath-v0.2.0-windows-x86_64.zip
+            platform=windows-x86_64.zip
             exe+=.exe
           fi
-          gh release download v0.2.0 --repo aserdargl/RustMath --pattern "$archive" --dir target
-          python tools/check_distribution.py "target/$archive" --candidate "target/debug/$exe"
+          for tag in v0.2.0 v0.3.0; do
+            archive="rustmath-$tag-$platform"
+            gh release download "$tag" --repo aserdargl/RustMath --pattern "$archive" --dir target
+            python tools/check_distribution.py "target/$archive" --candidate "target/debug/$exe"
+          done
 
   package-release:
     name: Package CLI and WASM (${{ matrix.os }})
@@ -181,13 +184,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # The Linux CLI needs the glibc of its build machine, so build on an older LTS.
+        os: [ubuntu-24.04, windows-latest]
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

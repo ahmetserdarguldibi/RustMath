@@ -1,4 +1,4 @@
-"""Check distributed v0.2.0 binaries against fixed digests and CLI examples."""
+"""Check distributed release binaries against fixed digests and CLI examples."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -11,6 +11,8 @@ from check_compatibility import check_values, compare
 PINS = {
     "rustmath-v0.2.0-linux-x86_64.tar.gz": "9572fca30ed4031a782fbea0e5afb112d85cc6811dc363fbef5b29395e07cc52",
     "rustmath-v0.2.0-windows-x86_64.zip": "3546b3656bfd1858a473bc873ec1bb70d0806d8ee10d64fa998fea5dd7830957",
+    "rustmath-v0.3.0-linux-x86_64.tar.gz": "3083955908d32ff2f2c1c16adc939a703a52618f968b22e391043ba258734a5d",
+    "rustmath-v0.3.0-windows-x86_64.zip": "77647c985f1f653388f95da828d9a4ed3035a64490c532da6e99a0e61ec088eb",
 }
 
 
