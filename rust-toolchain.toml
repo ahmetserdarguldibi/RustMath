@@ -1,0 +1,7 @@
+# Local builds and GitHub Actions both use this version. Newer Clippy releases add lints that can
+# reject unchanged code, so raise it deliberately and run `python tools/check.py` afterwards.
+[toolchain]
+channel = "1.101.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]
