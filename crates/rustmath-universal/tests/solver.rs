@@ -57,8 +57,10 @@ fn quintic_and_complex() {
 #[test]
 fn no_solution_is_not_unknown() {
     assert_eq!(solve("3=2").status, Status::NoSolution);
-    assert_eq!(solve("exp(x)=0").status, Status::Unknown);
-    assert_eq!(solve("exp(x)=0").reason, Some(Reason::IncompleteSearch));
+    assert_eq!(solve("exp(x)=0").status, Status::NoSolution);
+    // Negative bases keep the search open, so absence is not claimed.
+    assert_eq!(solve("x^x=1/2").status, Status::Unknown);
+    assert_eq!(solve("x^x=1/2").reason, Some(Reason::IncompleteSearch));
     assert_eq!(solve("0=0").status, Status::Solved);
     assert_eq!(
         request(json!({"input":"x^2=2","domain":"integer"})).status,

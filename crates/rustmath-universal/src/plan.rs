@@ -160,7 +160,23 @@ fn unpack(q: &mut Request) -> Run {
                     if !q.initial_conditions.is_empty() {
                         return Err(fail(Reason::Syntax, "Başlangıç koşulları iki kez girildi"));
                     }
-                    q.initial_conditions = args[1..].iter().map(|s| s.to_string()).collect();
+                    let mut rest = args[1..].to_vec();
+                    // A final `x=2` asks for the value at that point.
+                    if task == Task::Ode
+                        && let Some((name, at)) = rest.last().and_then(|s| s.split_once('='))
+                        && !name.contains(['(', '\''])
+                    {
+                        if q.point.is_some() {
+                            return Err(fail(Reason::Syntax, "İki hedef nokta"));
+                        }
+                        if q.variable.as_ref().is_some_and(|v| v != name.trim()) {
+                            return Err(fail(Reason::Contradiction, "Değişkenler çelişiyor"));
+                        }
+                        q.point = Some(num(at.trim())?);
+                        q.variable = Some(name.trim().into());
+                        rest.pop();
+                    }
+                    q.initial_conditions = rest.iter().map(|s| s.to_string()).collect();
                 }
             }
             (Task::Equation | Task::Simplify | Task::Derivative | Task::Integral, 1..=2) => {}
@@ -411,7 +427,7 @@ pub(super) fn context(q: &Request, a: &mut Answer, es: &[Expr]) -> Run<Assumptio
         || q.point.is_some()
             && !matches!(
                 q.task,
-                Task::OdeSystem | Task::Limit | Task::Taylor | Task::Laurent
+                Task::Ode | Task::OdeSystem | Task::Limit | Task::Taylor | Task::Laurent
             )
     {
         return Err(fail(

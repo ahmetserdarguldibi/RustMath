@@ -21,7 +21,7 @@ fn complete_polynomial_systems() {
     ] {
         let a = solve(s);
         assert_eq!(a.status, Status::Solved, "{s} {a:?}");
-        assert_eq!(a.evidence, Evidence::Certified);
+        assert!(matches!(a.evidence, Evidence::Certified | Evidence::Exact), "{s} {a:?}");
         assert_eq!(a.components.len(), n, "{s}");
     }
     assert_eq!(solve("x^2+y^2=-1;x-y=1").status, Status::NoSolution);

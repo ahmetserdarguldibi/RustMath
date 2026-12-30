@@ -9,6 +9,8 @@ use crate::cas::{find_roots, simplify, Expr};
 use crate::poly::{Monomial, MultiPoly};
 use crate::rational::Rational;
 
+mod zero_dim;
+
 /// Monomial ordering for Gröbner basis computations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MonomialOrder {
@@ -357,6 +359,11 @@ fn groebner_basis_big(
     vars: &[String],
     order: MonomialOrder,
 ) -> Option<Vec<BigMultiPoly>> {
+    if order == MonomialOrder::Lex
+        && let Some(basis) = zero_dim::lex_basis(polys, vars)
+    {
+        return Some(basis);
+    }
     let mut basis: Vec<BigMultiPoly> = Vec::new();
     for p in polys {
         if !p.terms.is_empty() {
@@ -448,12 +455,14 @@ pub fn groebner_basis_with_order(
     }
     let big_polys: Vec<BigMultiPoly> = polys.iter().map(BigMultiPoly::from_multi_poly).collect();
     let reduced = groebner_basis_big(&big_polys, vars, order)?;
+    // Large coefficients cannot be returned, so do not spend time checking them.
+    let result = reduced.iter().map(BigMultiPoly::to_multi_poly).collect::<Option<Vec<_>>>()?;
     for p in &big_polys {
         if !reduce_poly_big(p, &reduced, vars, order)?.terms.is_empty() {
             return None;
         }
     }
-    reduced.iter().map(BigMultiPoly::to_multi_poly).collect()
+    Some(result)
 }
 
 /// Compute a reduced lexicographic Gröbner basis over `ℚ` for `polys` with variable order `vars`.

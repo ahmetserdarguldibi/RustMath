@@ -45,6 +45,7 @@ mod oscillator;
 mod reductions;
 pub mod series;
 mod alternatives;
+mod branches;
 mod special;
 pub mod systems;
 pub use alternatives::AlternativeSolution;
@@ -136,7 +137,12 @@ pub fn dsolve(
         let residual = reductions::differentials(residual, func, var)?;
         if max_deriv_order(&residual, func) == 1 {
             let general = || dsolve_main(equation, func, var, &[]).ok();
-            solved.alternatives = alternatives::find(&solved, &residual, func, var, ics, general);
+            let more = alternatives::find(&solved, &residual, func, var, ics, general);
+            for other in more {
+                if !solved.alternatives.iter().any(|a| a.solution == other.solution) {
+                    solved.alternatives.push(other);
+                }
+            }
         }
         Ok(solved)
     })
@@ -188,6 +194,9 @@ fn dsolve_main(
             && let Some(res) = try_first_order(&residual, func, var, ics, &mut ic_error) {
                 return Ok(res);
             }
+        if order == 1 && let Some(res) = branches::solve(&residual, func, var, ics) {
+            return Ok(res);
+        }
 
         // 2. Linear constant-coefficient ODE of any order
         if let Some(res) = try_linear_constant_coeff(&residual, func, var, order, ics, &mut ic_error) {
@@ -226,6 +235,31 @@ fn dsolve_main(
              (CLI: `--to rk45`) sayısal çözücüsünü kullanın."
                 .into(),
         )
+}
+
+/// The equation as `y⁽ᵐ⁾ = f(x, y, …, y⁽ᵐ⁻¹⁾)`: the names `y, y', …` in order and `f`.
+/// `None` when the highest derivative does not occur linearly.
+pub fn explicit_form(equation: &Expr, func: &str, var: &str) -> Option<(Vec<String>, Expr)> {
+    alternatives::reject_shifted_argument(equation, func, var).ok()?;
+    let residual = normalize_residual(&crate::calculus::products(equation, &[var]), func);
+    let residual = canonicalize_derivs(&reductions::differentials(residual, func, var).ok()?, func);
+    let order = max_deriv_order(&residual, func);
+    if !(1..=8).contains(&order) {
+        return None;
+    }
+    let top = canonical_deriv_var(func, order);
+    let a = simplify(&slope_coefficient(&residual, &top)?);
+    if has_var(&a, &top) {
+        return None;
+    }
+    let b = substitute(&residual, &top, &Expr::Num(0.0));
+    let names: Vec<_> = (0..order).map(|k| canonical_deriv_var(func, k)).collect();
+    let f = simplify(&Expr::Neg(Box::new(Expr::Div(Box::new(b), Box::new(a)))));
+    let mut free = BTreeSet::new();
+    collect_vars(&f, &mut free);
+    free.iter()
+        .all(|v| v == var || names.contains(v) || matches!(v.as_str(), "e" | "pi" | "π"))
+        .then_some((names, f))
 }
 
 /// Convenience wrapper that parses a LaTeX / plain-math ODE string, optionally infers `func`
@@ -1300,6 +1334,65 @@ fn verify_explicit_solution(
     }
 }
 
+/// Does the level curve through the initial point continue as a graph `y(x)`? The curve
+/// `x/y = 0` of `x y' = y`, `y(0) = 1` is the vertical line `x = 0`, not a solution.
+fn passes_as_graph(potential: &Expr, fy: &Expr, func: &str, var: &str, (x0, y0): (f64, f64), level: f64) -> bool {
+    let at = |e: &Expr, x: f64, y: f64| {
+        eval_finite(e, &HashMap::from([(var.to_string(), x), (func.to_string(), y)]))
+    };
+    if at(fy, x0, y0).is_some_and(|d| d.abs() > 1e-8) {
+        return true;
+    }
+    let (h, reach) = (1e-4 * (1.0 + x0.abs()), 0.1 * (1.0 + y0.abs()));
+    [x0 + h, x0 - h].iter().any(|&x| {
+        let values: Vec<_> = (-100..=100)
+            .map(|i| at(potential, x, y0 + reach * f64::from(i) / 100.0).map(|v| v - level))
+            .collect();
+        values.windows(2).any(|w| matches!((w[0], w[1]), (Some(a), Some(b)) if a * b <= 0.0))
+    })
+}
+
+/// `∫ dy / h(y)` for `h = k √(c + b y + a y²)` with `a < 0`, written with an arcsine
+/// so that it can be inverted.
+fn arcsine_integral(h: &Expr, y: &str) -> Option<Expr> {
+    fn square(h: &Expr, y: &str) -> Option<UniPoly> {
+        let constant = |k: &Expr| UniPoly::from_expr(k, y).filter(|k| k.degree() == 0)?.coeffs.first().copied();
+        match h {
+            Expr::Call(name, p) if name == "sqrt" => UniPoly::from_expr(p, y),
+            Expr::Neg(h) => square(h, y),
+            Expr::Mul(k, h) | Expr::Mul(h, k) if !has_var(k, y) => {
+                let k = constant(k)?;
+                square(h, y)?.scale((k * k)?)
+            }
+            Expr::Div(h, k) if !has_var(k, y) => {
+                let k = constant(k)?;
+                square(h, y)?.scale((Rational::from_int(1) / (k * k)?)?)
+            }
+            _ => None,
+        }
+    }
+    let p = square(h, y)?;
+    if p.degree() != 2 || p.coeffs[2].num >= 0 {
+        return None;
+    }
+    let (a, b, c) = (p.coeffs[2], p.coeffs[1], p.coeffs[0]);
+    let disc = ((b * b)? - ((Rational::from_int(4) * a)? * c)?)?;
+    if disc.num <= 0 {
+        return None;
+    }
+    let two_a = (Rational::from_int(-2) * a)?;
+    let center = (b / two_a)?;
+    let sign = eval_finite(h, &HashMap::from([(y.to_string(), center.to_f64())]))?;
+    let root = exact_sqrt_rational;
+    let shifted = Expr::Sub(
+        Box::new(Expr::Mul(Box::new(rational_to_expr(two_a)), Box::new(Expr::Var(y.into())))),
+        Box::new(rational_to_expr(b)),
+    );
+    let angle = Expr::Call("arcsin".into(), Box::new(simplify(&Expr::Div(Box::new(shifted), Box::new(root(disc))))));
+    let whole = Expr::Div(Box::new(angle), Box::new(root(-a)));
+    Some(simplify_ode_expr(&if sign < 0.0 { Expr::Neg(Box::new(whole)) } else { whole }))
+}
+
 fn verify_implicit_solution(
     residual: &Expr,
     potential: &Expr,
@@ -1349,6 +1442,9 @@ fn verify_implicit_solution(
         if (lv - rv).abs() > 1e-5 * (1.0 + lv.abs() + rv.abs()) {
             return false;
         }
+        if !passes_as_graph(potential, &fy, func, var, (x0, y0), rv) {
+            return false;
+        }
     }
 
     let pts = [
@@ -1358,6 +1454,9 @@ fn verify_implicit_solution(
         (-0.8, 1.6),
         (1.1, 2.3),
         (0.4, -1.5),
+        (0.3, 0.25),
+        (-1.2, 0.55),
+        (0.9, -0.35),
     ];
     let mut ok = 0usize;
     for &(x, y) in &pts {
@@ -1762,13 +1861,27 @@ fn try_first_order(
     None
 }
 
+/// `∂e/∂v`, without the `0/(2√…)` terms that plain differentiation keeps for summands
+/// that do not contain `v`.
+fn slope_coefficient(e: &Expr, v: &str) -> Option<Expr> {
+    if !has_var(e, v) {
+        return Some(Expr::Num(0.0));
+    }
+    match e {
+        Expr::Neg(a) => Some(neg_clean(slope_coefficient(a, v)?)),
+        Expr::Add(a, b) => Some(add_clean(slope_coefficient(a, v)?, slope_coefficient(b, v)?)),
+        Expr::Sub(a, b) => Some(add_clean(slope_coefficient(a, v)?, neg_clean(slope_coefficient(b, v)?))),
+        _ => differentiate(e, v).ok(),
+    }
+}
+
 fn extract_affine_in_y1(
     residual: &Expr,
     func: &str,
     var: &str,
     y1: &str,
 ) -> Option<(Expr, Expr)> {
-    let a = simplify(&differentiate(residual, y1).ok()?);
+    let a = simplify(&slope_coefficient(residual, y1)?);
     if has_var(&a, y1) {
         return None;
     }
@@ -1782,6 +1895,8 @@ fn extract_affine_in_y1(
         (1.5, -0.8, -1.4),
         (-0.6, 2.2, 0.9),
         (2.3, 0.5, 3.7),
+        (0.4, 0.15, 1.1),
+        (-0.7, -0.3, 0.8),
     ];
     let mut ok = 0usize;
     let mut a_nonzero = false;
@@ -1867,8 +1982,10 @@ fn try_separable(
         }
     }
 
+    let arcsine = arcsine_integral(&hy, func);
     let inv_h = simplify_ode_expr(&Expr::Div(Box::new(Expr::Num(1.0)), Box::new(hy)));
-    let lhs_y = symbolic_integrate(&inv_h, func)
+    let lhs_y = arcsine
+        .map_or_else(|| symbolic_integrate(&inv_h, func), Ok)
         .or_else(|_| symbolic_integrate(&flatten_rational_expr(&inv_h), func))
         .ok()?;
     let rhs_x = symbolic_integrate(&gx, var)
