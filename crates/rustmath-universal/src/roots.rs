@@ -34,6 +34,16 @@ pub(super) fn equation(e: &Expr, q: &Request, a: &mut Answer) -> Run {
     if names(e).iter().any(|v| v != &a.variable) {
         return parameters(e, q, a);
     }
+    let zero = match e {
+        Expr::Equation(l, r) => Expr::Sub(l.clone(), r.clone()),
+        other => other.clone(),
+    };
+    if pieces::solve(&zero, q, a).is_some() {
+        if let Some([lo, hi]) = q.bounds {
+            a.condition(format!("{lo} ≤ {} ≤ {hi}", a.variable));
+        }
+        return Ok(());
+    }
     let Some([lo, hi]) = q.bounds else {
         return unrestricted(e, q, a);
     };
@@ -72,6 +82,12 @@ pub(super) fn equation(e: &Expr, q: &Request, a: &mut Answer) -> Run {
     Ok(())
 }
 
+/// Turn a list of case conditions into the head of a result.
+fn closed(guard: &str) -> String {
+    guard
+        .strip_suffix(r",\ ")
+        .map_or(String::new(), |g| format!(r"{g}:\ "))
+}
 fn parameters(e: &Expr, q: &Request, a: &mut Answer) -> Run {
     use rm::poly::MultiPoly;
     if q.domain == Domain::Integer || q.bounds.is_some() || q.assumptions.contains_key(&a.variable)
@@ -153,24 +169,62 @@ fn parameters(e: &Expr, q: &Request, a: &mut Answer) -> Run {
         );
         return Ok(());
     }
-    let mut coeff = [MultiPoly::zero(), MultiPoly::zero(), MultiPoly::zero()];
+    if degree > 4 {
+        return Err(fail(
+            Reason::UnsupportedForm,
+            "Genel parametreli polinomlarda derece en çok dört olabilir. Daha yüksek derecede yalnız baş terim ve sabit terim desteklenir",
+        ));
+    }
+    let mut coeff = vec![MultiPoly::zero(); 5];
     for (mut term, k) in p.terms {
         let degree = term.remove(x).unwrap_or(0) as usize;
-        let c = coeff.get_mut(degree).ok_or_else(|| {
-            fail(
-                Reason::UnsupportedForm,
-                "Genel parametreli polinomlarda derece en çok iki olabilir. Daha yüksek derecede yalnız baş terim ve sabit terim desteklenir",
-            )
-        })?;
-        c.terms.insert(term, k);
+        coeff[degree].terms.insert(term, k);
     }
+    let mut used = names(e);
+    used.insert(x.clone());
+    let mut rows = Vec::new();
+    let mut guard = String::new();
+    // Drop one degree at a time while the leading coefficient may vanish.
+    for n in [4, 3] {
+        let lead = &coeff[n];
+        if lead.terms.is_empty() {
+            continue;
+        }
+        let fixed = lead.terms.keys().all(|m| m.is_empty());
+        let name = tex(&lead.to_expr());
+        let own = if fixed {
+            guard.clone()
+        } else {
+            format!(r"{guard}{name}\ne 0,\ ")
+        };
+        let cases = if n == 4 {
+            quartic::quartic(&coeff[..5], x, &own, q, used.clone())
+        } else {
+            quartic::cubic(&coeff[..4], x, &own, q, used.clone())
+        };
+        rows.extend(cases.ok_or_else(|| {
+            fail(
+                Reason::ResourceLimit,
+                "Parametre katsayıları kesin aritmetik sınırını aştı",
+            )
+        })?);
+        a.step(if n == 4 {
+            "Dördüncü derece: kübik terimi yok et, Ferrari çözücü kübiği ile ikinci derecelere ayır"
+        } else {
+            "Üçüncü derece: kare terimi yok et, diskriminantın işaretine göre Cardano veya kosinüs biçimi"
+        });
+        if fixed {
+            a.success(rows.join(r";\quad "), Evidence::Symbolic);
+            return Ok(());
+        }
+        guard.push_str(&format!(r"{name}=0,\ "));
+    }
+    let coeff = [coeff[0].clone(), coeff[1].clone(), coeff[2].clone()];
     let [constant_c, constant_b, constant_d] = coeff
         .each_ref()
         .map(|p| p.terms.keys().all(|m| m.is_empty()));
     let [zero_c, zero_b, zero_d] = coeff.each_ref().map(|p| p.terms.is_empty());
     let [c, b, d] = coeff.map(|p| tex(&p.to_expr()));
-    let mut rows = Vec::new();
-    let mut guard = String::new();
     if !zero_d {
         let delta = format!(r"({b})^2-4({d})({c})");
         let lead = if constant_d {
@@ -178,7 +232,8 @@ fn parameters(e: &Expr, q: &Request, a: &mut Answer) -> Run {
         } else {
             format!(r"{d}\ne 0,\ ")
         };
-        rows.push(format!(r"\Delta={delta}"));
+        let lead = format!("{guard}{lead}");
+        rows.push(format!(r"{guard}\Delta={delta}"));
         let delta_guard = if q.domain == Domain::Complex {
             ""
         } else {
@@ -190,16 +245,16 @@ fn parameters(e: &Expr, q: &Request, a: &mut Answer) -> Run {
         if q.domain == Domain::Real {
             rows.push(format!(r"{lead}\Delta<0:\ \emptyset"));
         }
-        guard = format!(r"{d}=0,\ ");
+        guard.push_str(&format!(r"{d}=0,\ "));
     }
     if zero_d || !constant_d {
         if !zero_b {
             let lead = if constant_b {
-                String::new()
+                closed(&guard)
             } else {
-                format!(r"{b}\ne 0:\ ")
+                format!(r"{guard}{b}\ne 0:\ ")
             };
-            rows.push(format!(r"{guard}{lead}{x}=\frac{{-({c})}}{{{b}}}"));
+            rows.push(format!(r"{lead}{x}=\frac{{-({c})}}{{{b}}}"));
             guard.push_str(&format!(r"{b}=0,\ "));
         }
         if zero_b || !constant_b {
@@ -209,7 +264,7 @@ fn parameters(e: &Expr, q: &Request, a: &mut Answer) -> Run {
                 } else {
                     r"\emptyset".to_string()
                 };
-                rows.push(format!("{guard}{result}"));
+                rows.push(format!("{}{result}", closed(&guard)));
             } else {
                 rows.push(format!(r"{guard}{c}=0:\ {x}\in\mathbb{{{field}}}"));
                 rows.push(format!(r"{guard}{c}\ne 0:\ \emptyset"));
@@ -235,6 +290,9 @@ fn unrestricted(e: &Expr, q: &Request, a: &mut Answer) -> Run {
         return polynomial(p, &residual, q, a);
     }
     if branches::solve(e, q, a).is_some() {
+        if a.status == Status::Partial {
+            prove(&residual, q, a);
+        }
         return Ok(());
     }
     if q.domain != Domain::Real {
@@ -257,6 +315,10 @@ fn unrestricted(e: &Expr, q: &Request, a: &mut Answer) -> Run {
                 check,
                 rm::verify::Certainty::Checked | rm::verify::Certainty::Proven
             ) {
+                if prove(&residual, q, a) {
+                    label(&s, a);
+                    return Ok(());
+                }
                 a.success(s, Evidence::Sampled);
                 a.partial(
                     Reason::IncompleteSearch,
@@ -265,6 +327,9 @@ fn unrestricted(e: &Expr, q: &Request, a: &mut Answer) -> Run {
                 return Ok(());
             }
         }
+    }
+    if prove(&residual, q, a) {
+        return Ok(());
     }
     a.step("Gerçel kök taraması ve özgün ifadede yerine koyma");
     let candidates = if let Some([lo, hi]) = q.bounds {
@@ -320,6 +385,102 @@ fn unrestricted(e: &Expr, q: &Request, a: &mut Answer) -> Run {
         "Sayısal tarama tüm kökleri garanti etmez",
     );
     Ok(())
+}
+/// Replace the answer by a proven complete root list, if there is one.
+fn prove(residual: &Expr, q: &Request, a: &mut Answer) -> bool {
+    let v = a.variable.clone();
+    let Some(proof) = (q.domain == Domain::Real)
+        .then(|| complete::prove(residual, &v, q.bounds))
+        .flatten()
+    else {
+        return false;
+    };
+    let mut roots = vec![];
+    for f in &proof.roots {
+        let x = representative(residual, &v, f.lo, f.hi);
+        // The enclosure must also be tight enough to report.
+        if f.hi - f.lo > 1e-9 * (1. + x.abs()) {
+            return false;
+        }
+        let Ok(residual) = verification::residual(residual, &v, Complex::from_real(x)) else {
+            return false;
+        };
+        if allowed(q, &v, x) {
+            roots.push(Root {
+                re: x,
+                im: 0.,
+                exact: f.exact.then(|| x.to_string()),
+                residual,
+            });
+        }
+    }
+    a.trace.extend(proof.tails);
+    a.step(format!(
+        "Aralık aritmetiği ve monoton parçalar: {} değerlendirme, belirsiz parça yok, {} kök",
+        proof.boxes,
+        proof.roots.len()
+    ));
+    a.reason = None;
+    a.message = None;
+    a.roots = roots;
+    if a.roots.is_empty() {
+        a.success("∅".into(), Evidence::Certified);
+        a.status = Status::NoSolution;
+    } else {
+        finish(a, Evidence::Certified);
+    }
+    true
+}
+/// Pick the value in a proven enclosure with the smallest computed residual.
+fn representative(e: &Expr, v: &str, lo: f64, hi: f64) -> f64 {
+    let mid = lo.midpoint(hi);
+    let at = |x: f64| {
+        rm::eval(e, &HashMap::from([(v.to_string(), x)]))
+            .ok()
+            .filter(|y| y.is_finite())
+    };
+    let mut best = (mid, at(mid).map_or(f64::INFINITY, f64::abs));
+    let mut candidates = vec![mid.round(), (mid * 1e6).round() / 1e6];
+    if let (Some(l), Some(h)) = (at(lo), at(hi))
+        && l != h
+    {
+        candidates.push(lo - l * (hi - lo) / (h - l));
+    }
+    candidates.extend((1..16).map(|k| lo + (hi - lo) * k as f64 / 16.));
+    for x in candidates {
+        if lo <= x
+            && x <= hi
+            && let Some(y) = at(x)
+            && y.abs() < best.1
+        {
+            best = (x, y.abs())
+        }
+    }
+    best.0
+}
+/// Attach closed forms when they match the proven roots one to one.
+fn label(forms: &str, a: &mut Answer) {
+    let values: Option<Vec<(f64, String)>> = forms
+        .split(r",\quad ")
+        .map(|part| {
+            let (_, rhs) = part.split_once('=')?;
+            let x = rm::eval(&parse(rhs).ok()?, &HashMap::new()).ok()?;
+            x.is_finite().then(|| (x, rhs.trim().to_string()))
+        })
+        .collect();
+    let Some(mut values) = values else { return };
+    values.sort_by(|x, y| x.0.total_cmp(&y.0));
+    if values.len() == a.roots.len()
+        && values
+            .iter()
+            .zip(&a.roots)
+            .all(|(x, r)| (x.0 - r.re).abs() <= 1e-10 * (1. + r.re.abs()))
+    {
+        for (x, r) in values.into_iter().zip(&mut a.roots) {
+            r.exact.get_or_insert(x.1);
+        }
+        a.result = forms.into();
+    }
 }
 fn polynomial(mut p: UniPoly, e: &Expr, q: &Request, a: &mut Answer) -> Run {
     let v = a.variable.clone();

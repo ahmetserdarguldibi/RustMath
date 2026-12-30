@@ -15,7 +15,7 @@ fn intersect(x: I, y: I) -> Option<I> {
 
 // Taylor enclosures without relying on correctly rounded libm. On |x| ≤ 1/2,
 // the degree-16 remainder is bounded by 2*(1/2)^17/17! < 5e-20.
-fn elementary(mut x: I, op: &str) -> Option<(I, I)> {
+pub(super) fn elementary(mut x: I, op: &str) -> Option<(I, I)> {
     if op == "sqrt" && x.lo > 0. {
         let y = x.sqrt()?;
         return Some((y, pt(0.5).checked_div(y)?));

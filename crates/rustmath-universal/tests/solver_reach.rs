@@ -80,3 +80,105 @@ fn vertical_level_curve_is_not_a_solution() {
     assert_ne!(a.status, Status::Solved, "{a:?}");
     ok("ode(y'=-x/y,y(2)=0)");
 }
+
+fn roots(a: &Answer) -> Vec<f64> {
+    a.roots.iter().map(|r| r.re).collect()
+}
+/// Unbounded searches end with a proof, so the lists are complete.
+#[test]
+fn complete_root_sets() {
+    for (s, expected) in [
+        ("exp(x)=x+2", vec![-1.841_405_660_436_960_6, 1.146_193_220_620_582_6]),
+        // The scan used to miss the root near zero.
+        ("ln(x)=2*x-5", vec![0.006_830_627_434_450_452, 3.059_052_635_970_772]),
+        ("2^x=x^2", vec![-0.766_664_695_962_123, 2., 4.]),
+        ("exp(x)=x+1", vec![0.]),
+        ("x^x=2", vec![1.559_610_469_462_369_3]),
+        ("erf(x)=1/2", vec![0.476_936_276_204_469_9]),
+        ("exp(x)=x^10", vec![-0.912_765_271_608_622_6, 1.118_325_591_589_629_7, 35.771_520_639_572_97]),
+        ("abs(x)+x=2", vec![1.]),
+        ("solve(tan(x)=x,x,-5,5)", vec![-4.493_409_457_909_064, 0., 4.493_409_457_909_064]),
+        (
+            "solve(gamma(x)=3,x,-6.5,4)",
+            vec![
+                -5.999_536_634_955_363,
+                -5.002_764_738_784_911,
+                -3.985_806_627_508_044,
+                -3.052_241_143_697_665,
+                -1.781_187_971_456_716,
+                -1.339_801_993_581_878,
+                0.299_197_622_817_332_6,
+                3.405_869_986_309_567,
+            ],
+        ),
+    ] {
+        let a = ok(s);
+        assert_eq!(a.evidence, Evidence::Certified, "{s}");
+        let r = roots(&a);
+        assert_eq!(r.len(), expected.len(), "{s}: {r:?}");
+        for (x, y) in r.iter().zip(&expected) {
+            assert!((x - y).abs() < 1e-11 * (1. + y.abs()), "{s}: {r:?}");
+        }
+    }
+    for s in ["exp(x)=0", "1/x=exp(-x)", "ln(x)=x^2", "gamma(x)=0"] {
+        assert_eq!(solve(s).status, Status::NoSolution, "{s}");
+    }
+    // Infinitely many roots, or an undecided domain, never become complete.
+    for s in ["gamma(x)=3", "sin(x)=1/x", "tan(x)=x"] {
+        assert_eq!(solve(s).status, Status::Partial, "{s}");
+    }
+    let a = ok("exp(2*x)-3*exp(x)+2=0");
+    assert!(a.result.contains(r"\ln"), "{a:?}");
+}
+#[test]
+fn step_functions() {
+    for (s, result) in [
+        ("floor(x)+x=4.5", "x ∈ {5/2}"),
+        ("floor(x)=3", "x ∈ [3, 4)"),
+        ("ceil(x)=3", "x ∈ (2, 3]"),
+        ("round(x)=2", "x ∈ [3/2, 5/2)"),
+        ("round(x)=0", "x ∈ (-1/2, 1/2)"),
+        ("floor(2*x)+floor(3*x)=7", "x ∈ [3/2, 5/3)"),
+        ("floor(-x)=2", "x ∈ (-3, -2]"),
+        ("floor(x)*x=7", "x ∈ {-7/3}"),
+        ("solve(floor(x)=x,x,0,3)", "x ∈ {0, 1, 2, 3}"),
+        ("solve(floor(x)=2,x,0,2.5)", "x ∈ [2, 5/2]"),
+    ] {
+        let a = solve(s);
+        assert_eq!(a.status, Status::Solved, "{s}: {a:?}");
+        assert_eq!(a.result, result, "{s}");
+    }
+    for s in ["floor(x)+x=3.5", "floor(x)^2=x+1", "floor(x)=1/2"] {
+        assert_eq!(solve(s).status, Status::NoSolution, "{s}");
+    }
+}
+#[test]
+fn parametric_cubic_and_quartic() {
+    let a = ok("solve(a*x^3+b*x+c=0,x)");
+    assert_eq!(a.evidence, Evidence::Symbolic);
+    for part in [
+        r"a\ne 0,\ p=\frac{b}{a},\ q=\frac{c}{a}",
+        r"\Delta>0:",
+        r"\Delta<0:",
+        r"\Delta=0,\ p\ne 0:\ x=\frac{3q}{p}",
+        r"a=0,\ b\ne 0:",
+        r"a=0,\ b=0,\ c\ne 0:\ \emptyset",
+    ] {
+        assert!(a.result.contains(part), "{part}: {}", a.result);
+    }
+    let a = ok("solve(x^4+a*x+1=0,x)");
+    assert!(a.result.contains(r"P=0,\ Q=a,\ R=1") && a.result.contains(r"T<0:\ \emptyset"));
+    // Auxiliary names avoid the parameters.
+    let a = ok("solve(x^3-3*p*x+q=0,x)");
+    assert!(a.result.contains(r"p_{0}=-3p,\ q_{0}=q"), "{a:?}");
+    let request = |s: &str| {
+        rustmath_universal::run(
+            serde_json::from_value(serde_json::json!({"input": s, "domain": "complex"})).unwrap(),
+        )
+    };
+    let a = request("solve(a*x^3+b*x+c=0,x)");
+    assert!(a.result.contains(r"\omega") && a.result.contains(r"\mathbb{C}"), "{a:?}");
+    let a = request("solve(x^4+a*x+1=0,x)");
+    assert!(a.result.contains(r"m\ne 0"), "{a:?}");
+    assert_eq!(solve("solve(a*x^5+x=1,x)").status, Status::Unsupported);
+}

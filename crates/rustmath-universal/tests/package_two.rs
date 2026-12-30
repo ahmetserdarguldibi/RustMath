@@ -22,7 +22,7 @@ fn parameter_degree_drop() {
     let cubic = solve("solve(a*x^3=1,x)");
     assert_eq!(cubic.status, Status::Solved);
     assert!(cubic.result.contains("a=0") && cubic.result.contains(r"\sqrt[3]"));
-    assert_eq!(solve("solve(a*x^3+x=1,x)").status, Status::Unsupported);
+    assert_eq!(solve("solve(a*x^5+x=1,x)").status, Status::Unsupported);
     assert_eq!(solve("a*x=1").reason, Some(Reason::MissingParameter));
 }
 #[test]
@@ -39,7 +39,7 @@ fn bounded_roots() {
     assert_eq!(solve("solve(x^2=9,x,-1,1)").status, Status::NoSolution);
     assert_eq!(solve("solve(x^2=9,x,4,1)").status, Status::Invalid);
     let a = solve("solve(sin(x)=0,x,314,315)");
-    assert_eq!(a.status, Status::Partial, "{a:?}");
+    assert_eq!(a.status, Status::Solved, "{a:?}");
     assert_eq!(a.roots.len(), 1, "{a:?}");
     assert!((a.roots[0].re - 100. * std::f64::consts::PI).abs() < 1e-9);
 }

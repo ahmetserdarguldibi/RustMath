@@ -13,6 +13,15 @@ Evrensel çözücünün paket numaraları ayrı bir sırayı izler.
 4. Yanlış sonuç yerine açık Türkçe hata. Tanım kümesi genişletilmez (`x/x` sadeleşmez).
 5. Worksheet ve Calculus belge biçimleri uyumlu kalır.
 
+## 30 Aralık 2026 — Denklem çözücünün kapsamı
+
+- **Polinom sistemleri.** Sonlu çözümlü sistemlerde Gröbner tabanı dereceli sıralamada bulunur, FGLM ile sözlük sırasına çevrilir. `xyz=6; x+y+z=6; xy+yz+zx=11` 28 saniye yerine 0,01 saniyede altı kesin üçlü verir. Katlı çözümler radikalle ayrılır.
+- **ODE.** Türevin karesini içeren denklemler y′ dallarına ayrılır. Kapalı biçim yoksa iki toleranslı sayısal çözüm verilir. Düzey eğrisi dikey olan örtük aday artık çözüm sayılmaz: `ode(x*y'=y,y(0)=1)` için eski sonuç yanlıştı.
+- **Eksiksiz kök listesi.** `complete.rs` tek bilinmeyenli denklemlerde bütün kökleri kanıtlar. `ln(x)=2x−5` için 0,0068 kökü eskiden atlanıyordu. Basamak fonksiyonları `pieces.rs` içinde sıçrama noktalarında bölünür.
+- **Parametreler.** Üçüncü ve dördüncü derecede baş katsayı, diskriminant ve işaret koşulları ayrı dallardır.
+- **Denetim.** 1.400 rastgele denklem yoğun taramayla, 3.100 parametre örneği sayısal köklerle karşılaştırıldı. Yanlış veya eksik kök görülmedi.
+- **Kalan.** Sonsuz köklü aileler, negatif tabanlı `x^x`, kesin olmayan katlı kökler, beşinci ve üzeri derecede genel parametreler, sonsuz çözümlü polinom sistemleri.
+
 ## 24 Aralık 2026 — Beşinci tur: yanlış sonuçlar ve belirli integraller
 
 - **Birimler.** Birim yalnız kutuya yazılır: `300 [mm^2]`, `\unit{mm^2}`. Kutu dışındaki her harf değişkendir; tahmin yapılmaz. `rustmath-units` ayrı pakettir. Motor SI sayılarıyla hesaplar, boyutlar ayrıca izlenir. Sonuç birimi `-> [MPa]` ile seçilir. Kutusuz eski yazım okunmaz.
