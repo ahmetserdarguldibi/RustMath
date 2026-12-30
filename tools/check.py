@@ -6,6 +6,7 @@ computer (uncommitted changes, sibling projects, path overrides) cannot hide a f
 import argparse
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -60,7 +61,7 @@ def main():
         print("Note: uncommitted changes are not checked, because a push does not send them.")
     tree = checkout(commit)
     workflow = (tree / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    missing = [c for c in CHECKS + STUDIO if c not in workflow]
+    missing = [c for c in CHECKS + STUDIO if not re.search(re.escape(c) + r"(?!\S)", workflow)]
     if missing:
         sys.exit("tools/check.py no longer matches ci.yml:\n  " + "\n  ".join(missing))
 
