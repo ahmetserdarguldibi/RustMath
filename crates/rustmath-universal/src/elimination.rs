@@ -46,6 +46,144 @@ fn vanishes(g: &M, map: &BTreeMap<String, P>, p: &P) -> Option<bool> {
     }
     Some(sum.is_zero())
 }
+/// The square-free part of a univariate polynomial with a repeated factor.
+fn simple_part(g: &M, v: &str) -> Option<M> {
+    let p = relation(g, v, None)?;
+    if p.degree() < 2 {
+        return None;
+    }
+    let gcd = p.gcd(&p.derivative()?)?;
+    let (simple, rem) = p.div_rem(&gcd)?;
+    if gcd.degree() == 0 || !rem.is_zero() {
+        return None;
+    }
+    let mut h = M::zero();
+    for (i, &c) in simple.coeffs.iter().enumerate() {
+        if !c.is_zero() {
+            h = h.add(&M::constant(c).mul(&M::var(v).pow(i as u32)?)?)?;
+        }
+    }
+    Some(h)
+}
+/// Add the square-free elimination polynomial of every coordinate. The zeros
+/// stay the same and the ideal becomes radical (Seidenberg), so multiple
+/// solutions no longer block the coordinate relations.
+fn radical(system: &[M], vars: &[String]) -> Option<Vec<M>> {
+    let mut out = system.to_vec();
+    let mut changed = false;
+    for v in vars {
+        let mut order: Vec<_> = vars.iter().filter(|w| *w != v).cloned().collect();
+        order.push(v.clone());
+        let basis = rm::groebner::groebner_basis(system, &order)?;
+        let g = basis
+            .iter()
+            .find(|g| relation(g, v, None).is_some_and(|p| p.degree() > 0))?;
+        if let Some(h) = simple_part(g, v) {
+            out.push(h);
+            changed = true;
+        }
+    }
+    changed.then_some(out)
+}
+/// Exact rational coordinates near `point`, accepted only if every equation holds exactly.
+fn rational_point(point: &HashMap<String, f64>, polys: &[M]) -> Option<BTreeMap<String, R>> {
+    let exact = point
+        .iter()
+        .map(|(v, &x)| {
+            (1..=1000)
+                .map(|d| ((x * d as f64).round(), d))
+                .find(|(n, d)| {
+                    n.abs() < 1e15 && (x - n / *d as f64).abs() <= 1e-9 * (1. + x.abs())
+                })
+                .and_then(|(n, d)| Some((v.clone(), R::new(n as i128, d)?)))
+        })
+        .collect::<Option<BTreeMap<_, _>>>()?;
+    polys
+        .iter()
+        .all(|g| zero_at(g, &exact) == Some(true))
+        .then_some(exact)
+}
+/// Every real solution when all real roots of each elimination polynomial are
+/// rational: a solution must lie in the product of the root lists, and each
+/// tuple is tested exactly.
+fn rational_grid(polys: &[M], vars: &[String]) -> Option<Vec<BTreeMap<String, R>>> {
+    let mut grid = vec![BTreeMap::new()];
+    for v in vars {
+        let mut order: Vec<_> = vars.iter().filter(|w| *w != v).cloned().collect();
+        order.push(v.clone());
+        let p = rm::groebner::groebner_basis(polys, &order)?
+            .iter()
+            .filter_map(|g| relation(g, v, None))
+            .find(|p| p.degree() > 0)?;
+        let mut roots = p.rational_roots();
+        roots.sort();
+        roots.dedup();
+        if exact::isolate(&p, None)?.len() != roots.len() {
+            return None;
+        }
+        if grid.len() * roots.len() > 20_000 {
+            return None;
+        }
+        grid = grid
+            .into_iter()
+            .flat_map(|row: BTreeMap<String, R>| {
+                roots.iter().map(move |&r| {
+                    let mut row = row.clone();
+                    row.insert(v.clone(), r);
+                    row
+                })
+            })
+            .collect();
+    }
+    let mut rows = vec![];
+    'rows: for row in grid {
+        for g in polys {
+            // Overflow leaves the tuple undecided, so the list cannot be complete.
+            if !zero_at(g, &row)? {
+                continue 'rows;
+            }
+        }
+        rows.push(row);
+    }
+    Some(rows)
+}
+fn zero_at(g: &M, point: &BTreeMap<String, R>) -> Option<bool> {
+    g.terms
+        .iter()
+        .try_fold(int(0), |sum, (mon, &c)| {
+            let term = mon
+                .iter()
+                .try_fold(c, |t, (v, &d)| t * point.get(v)?.pow_i32(d as i32)?)?;
+            sum + term
+        })
+        .map(|x| x.is_zero())
+}
+/// Newton steps that remove cancellation in the coordinate polynomials.
+/// The certificate is the isolating interval, so only small moves are allowed.
+fn polish(point: &mut HashMap<String, f64>, vars: &[String], polys: &[M]) {
+    let f: Vec<_> = polys.iter().map(M::to_expr).collect();
+    let names: Vec<_> = vars.iter().map(String::as_str).collect();
+    let Ok(jac) = rm::calculus::jacobian(&f, &names) else {
+        return;
+    };
+    let start: Vec<_> = vars.iter().map(|v| point[v]).collect();
+    let env = |x: &[f64]| vars.iter().cloned().zip(x.iter().copied()).collect::<HashMap<_, _>>();
+    let eval = |x: &[f64]| {
+        let p = env(x);
+        f.iter().map(|e| rm::eval(e, &p).unwrap_or(f64::NAN)).collect::<Vec<_>>()
+    };
+    let derivative = |x: &[f64]| {
+        let p = env(x);
+        jac.iter()
+            .map(|r| r.iter().map(|e| rm::eval(e, &p).ok()).collect::<Option<Vec<_>>>())
+            .collect::<Option<Vec<_>>>()
+    };
+    if let Ok(ans) = rm::solvers::solve_trust_region(eval, derivative, &start, 1e-15, 1e-15, 4)
+        && ans.x.iter().zip(&start).all(|(x, s)| (x - s).abs() <= 1e-7 * (1. + s.abs()))
+    {
+        point.extend(vars.iter().cloned().zip(ans.x));
+    }
+}
 fn empty(a: &mut Answer) {
     a.step("Eleme polinomu gerçel çözüm olasılığını dışladı");
     a.success("∅".into(), Evidence::Exact);
@@ -83,24 +221,8 @@ fn solve(
     // without changing its zeros, including at a singular intersection.
     let mut reduced = polys.to_vec();
     for g in &mut reduced {
-        for v in vars {
-            if let Some(p) = relation(g, v, None)
-                && p.degree() > 1
-                && let Some(d) = p.derivative()
-                && let Some(gcd) = p.gcd(&d)
-                && gcd.degree() > 0
-                && let Some((simple, rem)) = p.div_rem(&gcd)
-                && rem.is_zero()
-            {
-                let mut h = M::zero();
-                for (i, &c) in simple.coeffs.iter().enumerate() {
-                    if !c.is_zero() {
-                        h = h.add(&M::constant(c).mul(&M::var(v).pow(i as u32)?)?)?;
-                    }
-                }
-                *g = h;
-                break;
-            }
+        if let Some(h) = vars.iter().find_map(|v| simple_part(g, v)) {
+            *g = h;
         }
     }
     let mut aux = "u".to_string();
@@ -109,12 +231,53 @@ fn solve(
     }
     // A single coordinate may not distinguish solutions. In that case
     // introduce t=x+αy+α²z+... and require an inverse for every coordinate.
-    for alpha in [0_i128, 2, 3, 5] {
+    let mut finite = false;
+    let mut gridded = false;
+    let mut overflow = usize::MAX;
+    let weights = [0_i128, 2, 3, 5];
+    for (round, alpha) in [(0_usize, weights), (1, weights)]
+        .into_iter()
+        .flat_map(|(r, w)| w.map(|x| (r, x)))
+    {
+        if round == 1 && alpha == 0 {
+            // Without any elimination polynomial there may be infinitely many solutions.
+            if !finite {
+                return None;
+            }
+            reduced = radical(&reduced, vars)?;
+        }
+        if round == 0
+            && alpha != 0
+            && bounds.is_none()
+            && !std::mem::replace(&mut gridded, true)
+            && let Some(rows) = rational_grid(polys, vars)
+        {
+            a.step(format!(
+                "Her bilinmeyenin eleme polinomunun gerçel kökleri rasyonel. Kök birleşimleri özgün denklemlerde tam kesirlerle sınandı: {} çözüm.",
+                rows.len()
+            ));
+            a.variables = vars.to_vec();
+            if rows.is_empty() {
+                empty(a);
+                return Some(());
+            }
+            a.components = rows
+                .iter()
+                .map(|r| vars.iter().map(|v| r[v].to_string()).collect())
+                .collect();
+            let text = a.components.iter().map(|r| format!("({})", r.join(", ")));
+            let text = format!("({}) = {}", vars.join(", "), text.collect::<Vec<_>>().join("; "));
+            a.success(text, Evidence::Exact);
+            return Some(());
+        }
+        if round == overflow {
+            continue;
+        }
         let mut system = reduced.clone();
         let mut order = vars.to_vec();
         if alpha != 0 {
             if vars.len() > 4 {
-                break;
+                continue;
             }
             let mut link = M::var(&aux);
             for (i, v) in vars.iter().enumerate() {
@@ -124,7 +287,14 @@ fn solve(
             order.push(aux.clone());
         }
         let t = order.last()?;
-        let basis = rm::groebner::groebner_basis(&system, &order)?;
+        let Some(basis) = rm::groebner::groebner_basis(&system, &order) else {
+            if round == 0 && alpha == 0 {
+                return None;
+            }
+            // Other weights would meet the same coefficient limit.
+            overflow = round;
+            continue;
+        };
         let Some(p) = basis
             .iter()
             .filter_map(|g| relation(g, t, None))
@@ -136,6 +306,7 @@ fn solve(
             empty(a);
             return Some(());
         }
+        finite = true;
         let mut map = BTreeMap::from([(t.clone(), P::var())]);
         for v in vars.iter().filter(|v| *v != t) {
             if let Some(poly) = basis.iter().find_map(|g| relation(g, t, Some(v))) {
@@ -194,6 +365,14 @@ fn solve(
             }
             if point.values().any(|x| !x.is_finite()) {
                 return None;
+            }
+            if bounds.is_none() {
+                match rational_point(&point, polys) {
+                    Some(exact) => {
+                        point.extend(exact.into_iter().map(|(v, x)| (v, x.to_f64())));
+                    }
+                    None => polish(&mut point, vars, polys),
+                }
             }
             for e in es {
                 let Expr::Equation(l, r) = e else { return None };
