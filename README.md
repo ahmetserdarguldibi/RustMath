@@ -1,6 +1,6 @@
 # RustMath
 
-Version 0.3.0 adds affine sinc and log1p primitives, repeated integration for pure derivatives of orders 3–8, exact global certificates for separable polynomials and certified real atan2 across all quadrants. Ctrl+Shift+Z now redoes an edit. Only the cursor region repaints on blink.
+Version 0.4.0 adds solver packages 9–30: symbolic algebra, differential equations, numerics and optimization, proofs and certificates, field equations and tensors, signals, control, statistical learning, engineering models and word problems in Turkish and English. Every solver answer now reports how far it was checked. See the [release notes](docs/releases/v0.4.0.md).
 
 
 [Türkçe](README.tr.md)
@@ -28,7 +28,7 @@ The [fifth solver package](crates/rustmath-universal/README.md#beşinci-gelişti
 In a project with Rust 2024 support, run this command and put the example in `src/main.rs`. This example runs without Qt, Python or Lean.
 
 ```sh
-cargo add rustmath-core --git https://github.com/aserdargl/RustMath --tag v0.3.0
+cargo add rustmath-core --git https://github.com/aserdargl/RustMath --tag v0.4.0
 ```
 
 ```rust
@@ -125,11 +125,11 @@ Choose **Basamak** in the Paper section to set the number of significant digits 
 
 ```toml
 [dependencies]
-rustmath-core = { git = "https://github.com/aserdargl/RustMath", tag = "v0.3.0" }
-rustmath-layout = { git = "https://github.com/aserdargl/RustMath", tag = "v0.3.0" } # for SVG/PNG/PDF rendering
-rustmath-editor = { git = "https://github.com/aserdargl/RustMath", tag = "v0.3.0" } # for interactive editing
-rustmath-plot = { git = "https://github.com/aserdargl/RustMath", tag = "v0.3.0" }   # for 2D/3D sampling
-rustmath-lean = { git = "https://github.com/aserdargl/RustMath", tag = "v0.3.0" }   # for live Lean 4 verification
+rustmath-core = { git = "https://github.com/aserdargl/RustMath", tag = "v0.4.0" }
+rustmath-layout = { git = "https://github.com/aserdargl/RustMath", tag = "v0.4.0" } # for SVG/PNG/PDF rendering
+rustmath-editor = { git = "https://github.com/aserdargl/RustMath", tag = "v0.4.0" } # for interactive editing
+rustmath-plot = { git = "https://github.com/aserdargl/RustMath", tag = "v0.4.0" }   # for 2D/3D sampling
+rustmath-lean = { git = "https://github.com/aserdargl/RustMath", tag = "v0.4.0" }   # for live Lean 4 verification
 ```
 
 Example: exact evaluation and Lean 4 theorem generation:
