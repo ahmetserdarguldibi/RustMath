@@ -13,6 +13,13 @@ Evrensel çözücünün paket numaraları ayrı bir sırayı izler.
 4. Yanlış sonuç yerine açık Türkçe hata. Tanım kümesi genişletilmez (`x/x` sadeleşmez).
 5. Worksheet ve Calculus belge biçimleri uyumlu kalır.
 
+## 30 Aralık 2026 — Kesirli kuvvetler ve ₂F₁
+
+- **İntegraller.** `risch/hyper.rs`, temel ilkeli bulunamayan `N(x)·x^m·(a+bxⁿ)^p` integrallerini `₂F₁` ile verir: `∫(x²+1)^{-1/3} dx = x·₂F₁(1/3,1/2;3/2;−x²)`. İkinci derece taban kareye tamamlanır, iki doğrusal çarpan kaydırmayla aynı biçime iner. `sin^α u·cos^β u` ile hiperbolik karşılığı da kapsanır. `--to risch` temel olmama kanıtını vermeyi sürdürür.
+- **Denetim.** Türev örnek noktalarda integrandla kıyaslanır. İntegrandın gerçel olduğu, sonucun olmadığı aday kabul edilmez. Tek istisna, `(x²−1)^{1/3}` gibi tek dereceli köklerin negatif tabanlarıdır: sonuç yalnız tabanın pozitif olduğu yerde geçerlidir.
+- **Ölçüm.** Rubi örneklemleri (tohum 1, 2, 7): %82,2, %85,6, %81,1. Önce %79,4, %81,6, %78,2 idi. Geliştirmede bakılmayan 3 ve 5 tohumlarında %79,9'dan %83,0'a, %80,6'dan %83,9'a çıktı. Hiçbirinde yanlış yok.
+- **Kalan.** Üçüncü bir çarpan içeren kesirli kuvvetler, örneğin `1/((3−x²)(1+x²)^{1/3})` (Appell `F₁` veya özel temel biçimler); `(2+2 sin x)^{2/3}` türü tabanlar; sembolik katsayılar.
+
 ## 24 Aralık 2026 — Beşinci tur: yanlış sonuçlar ve belirli integraller
 
 - **Birimler.** Birim yalnız kutuya yazılır: `300 [mm^2]`, `\unit{mm^2}`. Kutu dışındaki her harf değişkendir; tahmin yapılmaz. `rustmath-units` ayrı pakettir. Motor SI sayılarıyla hesaplar, boyutlar ayrıca izlenir. Sonuç birimi `-> [MPa]` ile seçilir. Kutusuz eski yazım okunmaz.
@@ -25,7 +32,7 @@ Evrensel çözücünün paket numaraları ayrı bir sırayı izler.
 - **İntegraller.** `risch/curve.rs`, `R(t)·√P(t)` biçimine inen integralleri Hermite indirgemesiyle çözer; `t`, `x` veya doğrusal argümanlı bir trigonometrik, hiperbolik ya da üstel fonksiyondur. Derece ≤ 2 logaritma ve arktanjant, 3 ve 4 eliptik integral verir. Üçüncü tür için `EllipticPi(n,φ,m)` eklendi. Ters fonksiyonlar, logaritmalar ve `xⁿ` çarpanları kesin parçalı integrasyonla iner; gerçel basit kutuplarda dilogaritma kullanılır. Her sonucun türevi, gerekirse yüksek hassasiyetle, örnek noktalarda denetlenir.
 - **Ölçüm.** Rubi'den 1000'er soruluk üç örneklem (tohum 1, 2, 7): %79,4, %81,6, %78,0; yanlış yok. Geliştirmede yalnız ilk örneklem incelendi. Önceki motor aynı kuralla 1. örneklemde %47,3, 7. örneklemde %45,5 verir. `rubi.py` artık ara değerleri karmaşık olan noktaları saymaz ve 60 basamakla kıyaslar.
 - **PDE.** Aralıkta ısı ve dalga denklemleri zamana bağlı değer, akı ve Robin verisi ile kaynak terimini, dikdörtgende Poisson denklemi karışık kenarları kabul eder. Yarı sonsuz ortamda sabit başlangıç değeri gerekir. `--at` sayısal çözücüsü de kaynak ve homojen olmayan uç verisi alır.
-- **Kalan.** `1/3`, `1/4` kuvvetli kökler (hipergeometrik), karmaşık kutuplu üçüncü tür eliptik integral, dört karmaşık dal noktası, hipereliptik integraller, karmaşık kutuplu dilogaritma, `Li₃`. Üç ve daha çok değişkenli kutularda homojen olmayan yüzler.
+- **Kalan.** Karmaşık kutuplu üçüncü tür eliptik integral, dört karmaşık dal noktası, hipereliptik integraller, karmaşık kutuplu dilogaritma, `Li₃`. Üç ve daha çok değişkenli kutularda homojen olmayan yüzler.
 
 ## 24 Aralık 2026 — Üçüncü tur: güvence, çözüm aileleri, yeni alanlar
 

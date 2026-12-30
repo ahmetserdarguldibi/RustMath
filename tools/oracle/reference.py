@@ -108,7 +108,7 @@ FUNCTIONS = {
     "beta": mp.beta, "binomial": mp.binomial, "atan2": mp.atan2, "Cl2": lambda x: mp.clsin(2, x),
     "Ti2": lambda x: mp.im(mp.polylog(2, 1j * x)), "ellipticF": mp.ellipf, "EllipticF": mp.ellipf,
     "EllipticE": mp.ellipe, "ellipticE": mp.ellipe, "EllipticPi": mp.ellippi, "ellipticPi": mp.ellippi,
-    "elliptic_k": mp.ellipk, "elliptic_e": mp.ellipe, "legendre_p": mp.legendre, "legendre_q": lambda n, x: mp.legenq(n, 0, x, type=3),
+    "elliptic_k": mp.ellipk, "elliptic_e": mp.ellipe, "hyp2f1": mp.hyp2f1, "legendre_p": mp.legendre, "legendre_q": lambda n, x: mp.legenq(n, 0, x, type=3),
     "heaviside": lambda x: mp.mpf(x >= 0), "sinc": mp.sinc, "max": max, "min": min, "gammainc_lower": lambda a, x: mp.gammainc(a, 0, x),
     "gammainc": lambda a, x: mp.gammainc(a, x), "Gammainc": lambda a, x: mp.gammainc(a, x),
 }
