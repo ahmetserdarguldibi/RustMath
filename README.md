@@ -148,6 +148,9 @@ let result = verify_lean4_code(&lean); // `available: false` if Lean is not inst
 ### Building & Running Tests
 
 ```powershell
+# Before pushing: run the main GitHub checks on a clean copy of the last commit
+python tools/check.py
+
 # Run all pure-Rust library and CLI tests
 cargo test
 

@@ -148,6 +148,9 @@ let result = verify_lean4_code(&lean); // Lean kurulu değilse `available: false
 ### Testler, Clippy ve Belgeler
 
 ```powershell
+# Yüklemeden önce: GitHub'daki ana denetimleri son commit'in temiz bir kopyasında çalıştır
+python tools/check.py
+
 # Tüm saf Rust kütüphane ve CLI testleri
 cargo test
 
