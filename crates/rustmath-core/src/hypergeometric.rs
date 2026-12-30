@@ -6,7 +6,7 @@ use crate::poly::UniPoly;
 use crate::rational::Rational;
 use crate::special::{e1, gamma, lgamma};
 
-const DOMAIN: &str = "Gerçel tanım kümesi dışında";
+pub(crate) const DOMAIN: &str = "Gerçel tanım kümesi dışında";
 const LOST: &str = "Sonuç çift duyarlıkta güvenilir hesaplanamadı (basamak kaybı)";
 
 fn terminates(a: f64) -> bool {
@@ -75,11 +75,34 @@ fn gauss(a: f64, b: f64, c: f64, x: f64) -> Result<f64, String> {
         }
         return Ok(gamma(c)? * gamma(c - a - b)? / (gamma(c - a)? * gamma(c - b)?));
     }
+    if x < -1e3
+        && let Some(v) = gauss_far(a, b, c, x)
+    {
+        return Ok(v);
+    }
     if x < 0.0 {
         // Pfaff: the argument moves into (0, 1).
         return Ok((1.0 - x).powf(-a) * gauss_unit(a, c - b, c, x / (x - 1.0))?);
     }
     gauss_unit(a, b, c, x)
+}
+
+/// Expansion in `1/x` for large negative `x`; `None` where `a − b` is close to an integer.
+fn gauss_far(a: f64, b: f64, c: f64, x: f64) -> Option<f64> {
+    let gap = a - b;
+    if (gap - gap.round()).abs() < 1e-3 || terminates(a) || terminates(b) {
+        return None;
+    }
+    let part = |a: f64, b: f64| -> Option<f64> {
+        if terminates(c - a) {
+            return Some(0.0);
+        }
+        // ratios first: the products of two gamma values can underflow
+        let ratio = |p: f64, q: f64| Some(gamma(p).ok().filter(|v| v.is_normal())? / gamma(q).ok().filter(|v| v.is_normal())?);
+        let front = Some(ratio(c, b)? * ratio(b - a, c - a)?).filter(|v| v.is_normal())?;
+        Some(front * (-x).powf(-a) * series(&[a, a - c + 1.0], &[a - b + 1.0], 1.0 / x).ok()?)
+    };
+    Some(part(a, b)? + part(b, a)?).filter(|v| v.is_finite())
 }
 
 fn gauss_unit(a: f64, b: f64, c: f64, x: f64) -> Result<f64, String> {
@@ -283,6 +306,16 @@ fn associated_legendre(l: f64, m: f64, x: f64) -> Result<f64, String> {
         (a, b) = (b, ((2.0 * j + 1.0) * x * b - (j + m) * a) / (j - m + 1.0));
     }
     Ok(b)
+}
+
+/// Whether `e` contains `₂F₁`.
+pub fn appears_in(e: &Expr) -> bool {
+    let mut found = matches!(e, Expr::CallMulti(f, _) if f == "hyp2f1");
+    e.map_children(&mut |c| {
+        found |= appears_in(c);
+        c.clone()
+    });
+    found
 }
 
 /// Derivative with respect to the last argument.

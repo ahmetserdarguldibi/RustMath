@@ -9,6 +9,7 @@ mod products;
 pub use products::radical_product;
 mod binomial;
 pub(crate) mod curve;
+pub(crate) mod hyper;
 mod field;
 mod linear;
 mod mixed;

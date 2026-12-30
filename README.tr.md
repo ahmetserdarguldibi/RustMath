@@ -73,7 +73,7 @@ Sonuçlarda gösterilecek anlamlı basamak sayısını Paper bölümündeki **Ba
 * **Diferansiyel Denklemler, Dönüşümler ve Özel Fonksiyonlar**
   * Birinci ve yüksek mertebeden denklemler ile doğrusal sistemler için `dsolve` (Airy, Bessel, Legendre ve Jacobi çözümleri dahil), Frobenius ve Taylor serileri için `ode::series`; taşınım, ısı, dalga, Laplace ve Poisson problemleri için `pde::pdsolve` (aralıkta kaynak terimi ve zamana bağlı, akı veya Robin sınır verisi dahil).
   * Laplace, Fourier, Z, Mellin ve Hankel dönüşümleri, tablodaki ters dönüşümler, FFT ve konvolüsyon.
-  * Tek ve çok değişkenli limitler, çok katlı ve kontur integralleri, dilogaritma ve eliptik integraller, belirli integral ve serilerin kapalı biçimleri (`calculus::closed_form`).
+  * Tek ve çok değişkenli limitler, çok katlı ve kontur integralleri, dilogaritma, eliptik ve hipergeometrik (`₂F₁`) integraller, belirli integral ve serilerin kapalı biçimleri (`calculus::closed_form`).
   * Değer olarak matrisler (`A := …; A^{-1}B`, kesin özdeğerler, Jordan biçimi, matris fonksiyonları), kümeler ve aralıklar.
   * `evaluate_decimal_certified`; temel fonksiyonlar, `Γ`, `erf`, `Si`, `Ci`, `Ei`, `ζ`, Bessel ve Airy için kanıtlı basamaklar verir.
   * Motorun bilinen sınırları [docs/ROADMAP.md](docs/ROADMAP.md) içindedir.
