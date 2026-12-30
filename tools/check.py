@@ -4,9 +4,11 @@ The commit is checked out in a temporary folder, as on GitHub, so files that exi
 computer (uncommitted changes, sibling projects, path overrides) cannot hide a failure.
 """
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,8 +41,16 @@ def git(*args, cwd=ROOT):
 
 def checkout(commit):
     """Reuse one folder so that later runs only rebuild what changed."""
-    tree = Path(tempfile.gettempdir()) / "rustmath-check"
-    if not (tree / ".git").exists():
+    # Each clone gets its own folder, because a worktree only knows its own clone's commits.
+    clone = hashlib.sha256(str(ROOT).encode()).hexdigest()[:8]
+    tree = Path(tempfile.gettempdir()) / f"rustmath-check-{clone}"
+    linked = (tree / ".git").exists() and subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=tree, capture_output=True
+    ).returncode == 0
+    if not linked:
+        # Missing, or left over from a deleted clone at the same path.
+        if tree.exists():
+            shutil.rmtree(tree)
         git("worktree", "prune")
         git("worktree", "add", "--detach", str(tree), commit)
     git("checkout", "--force", "--detach", commit, cwd=tree)
