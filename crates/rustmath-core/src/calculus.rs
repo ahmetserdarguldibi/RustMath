@@ -1101,6 +1101,12 @@ pub fn symbolic_integrate(expr: &Expr, var: &str) -> Result<Expr, String> {
         if !result.conditions.is_empty() {
             return Err(conditional(&result));
         }
+        if !matches!(result.outcome, crate::RischOutcome::Elementary(_))
+            && crate::risch::hyper::fractional(target, var)
+            && let Some(anti) = by_hypergeometric(target, var)
+        {
+            return Ok(anti);
+        }
         match result.outcome {
             crate::RischOutcome::Elementary(anti) => Ok(anti),
             crate::RischOutcome::NonElementary { proof } =>
@@ -1108,6 +1114,16 @@ pub fn symbolic_integrate(expr: &Expr, var: &str) -> Result<Expr, String> {
             crate::RischOutcome::Undecided { .. } => Err(original),
         }
     })
+}
+
+/// `₂F₁` for the whole integrand, or for the terms of a sum that need it.
+fn by_hypergeometric(e: &Expr, var: &str) -> Option<Expr> {
+    if let Ok(anti) = big_stack(|| crate::risch::hyper::integrate(e, var).ok_or_else(String::new)) {
+        return Some(anti);
+    }
+    let (Expr::Add(a, b) | Expr::Sub(a, b)) = e else { return None };
+    let (a, b) = (Box::new(symbolic_integrate(a, var).ok()?), Box::new(symbolic_integrate(b, var).ok()?));
+    Some(if matches!(e, Expr::Add(..)) { Expr::Add(a, b) } else { Expr::Sub(a, b) })
 }
 
 pub(crate) use piecewise_integral::formula_pieces;

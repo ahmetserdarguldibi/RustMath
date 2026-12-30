@@ -62,7 +62,13 @@ pub(super) fn primitive(e: &Expr, v: &str, a: &mut Answer) -> Run<Expr> {
         return Ok(p);
     }
     match rm::symbolic_integrate(e, v) {
-        Ok(p) => Ok(p),
+        Ok(p) => {
+            if rm::hypergeometric::appears_in(&p) {
+                a.step("Kesirli kuvvetleri ₂F₁ ile integralleme");
+                a.condition("Kesirli kuvvetlerin tabanları > 0".into());
+            }
+            Ok(p)
+        }
         Err(msg) => {
             let result = rm::risch::risch_integrate_with_conditions(e, v);
             for c in result.conditions {
