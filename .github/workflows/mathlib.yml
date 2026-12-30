@@ -1,12 +1,17 @@
 name: Lean proofs
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
+  push:
+    branches: [main]
+    paths: &proof_paths
       - "crates/rustmath-core/**"
       - "crates/rustmath-lean/**"
       - "crates/rustmath-universal/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - ".github/workflows/mathlib.yml"
+  pull_request:
+    paths: *proof_paths
 permissions:
   contents: read
 jobs:
@@ -39,13 +44,23 @@ jobs:
           set -o pipefail
           cargo test --locked -p rustmath-lean --test symbolic --test ode --test verify --no-fail-fast -- --ignored --test-threads=1 2>&1 | tee lean-live.log
           test "$(awk '/^test result: ok/ {n += $4} END {print n+0}' lean-live.log)" -ge 14
+      - name: Check generated root theorems
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -o pipefail
+          export RUSTMATH_TEST_LEAN_PROJECT="$RUSTMATH_LEAN_PROJECT"
+          cargo test --locked -p rustmath-universal --test package_fourteen lean -- --exact --nocapture 2>&1 | tee lean-roots.log
+          grep -q 'Lean verified 12 root theorems' lean-roots.log
       - name: Publish live proof results
         if: always()
         run: |
           echo '### Lean and Mathlib' >> "$GITHUB_STEP_SUMMARY"
-          grep '^test result:' lean-live.log >> "$GITHUB_STEP_SUMMARY" || true
+          grep -hE '^test result:|Lean verified' lean-live.log lean-roots.log >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lean-live
-          path: lean-live.log
+          path: |
+            lean-live.log
+            lean-roots.log

@@ -139,7 +139,29 @@ pub(super) fn scalar(q: &Request, a: &mut Answer) -> Run {
         }
         a.condition(spec.clone());
     }
-    let sol = rm::ode::dsolve(&expr, &func, var, &ics).map_err(missing)?;
+    if q.point.is_some() {
+        return numeric(&expr, &func, var, &ics, q.point, a);
+    }
+    let sol = match rm::ode::dsolve(&expr, &func, var, &ics) {
+        Ok(sol) => sol,
+        Err(e) => {
+            if ics.is_empty() || numeric(&expr, &func, var, &ics, None, a).is_err() {
+                return Err(missing(if ics.is_empty() {
+                    format!("{e} Başlangıç koşulları verilirse sayısal değerler hesaplanır.")
+                } else {
+                    e
+                }));
+            }
+            if let Ok(general) = rm::ode::dsolve(&expr, &func, var, &[]) {
+                a.step(format!("Koşulsuz genel çözüm: {}", general.to_latex()));
+            }
+            a.partial(
+                Reason::UnsupportedForm,
+                "Koşulları sağlayan kapalı form bulunamadı, sayısal değerler verildi",
+            );
+            return Ok(());
+        }
+    };
     a.step(sol.method.clone());
     a.form = Some(if sol.is_implicit {
         SolutionForm::Implicit
@@ -178,7 +200,13 @@ pub(super) fn scalar(q: &Request, a: &mut Answer) -> Run {
         let branch = rm::ode::OdeSolution {
             solution: other.solution.clone(),
             method: sol.method.clone(),
-            constants: vec![],
+            constants: match &other.solution {
+                Expr::Equation(_, y) => {
+                    let used = names(y);
+                    sol.constants.iter().filter(|c| used.contains(*c)).cloned().collect()
+                }
+                _ => vec![],
+            },
             is_implicit: false,
             alternatives: vec![],
         };
@@ -217,5 +245,102 @@ pub(super) fn scalar(q: &Request, a: &mut Answer) -> Run {
             "Dallar kontrol edildi, çözüm ailesinin eksiksizliği kanıtlanmadı",
         );
     }
+    Ok(())
+}
+
+/// Values of an initial value problem from two RK45 runs with different tolerances.
+fn numeric(
+    e: &Expr,
+    func: &str,
+    var: &str,
+    ics: &[(f64, usize, f64)],
+    target: Option<f64>,
+    a: &mut Answer,
+) -> Run {
+    let (names, f) = rm::ode::explicit_form(e, func, var).ok_or_else(|| {
+        fail(
+            Reason::UnsupportedForm,
+            "En yüksek türev açık yazılamadı veya serbest parametre var",
+        )
+    })?;
+    let need = || {
+        fail(
+            Reason::Syntax,
+            format!("Aynı noktada {} başlangıç koşulu gerekli", names.len()),
+        )
+    };
+    let x0 = ics.first().ok_or_else(need)?.0;
+    if ics.len() != names.len() || ics.iter().any(|c| c.0 != x0) {
+        return Err(need());
+    }
+    let start = (0..names.len())
+        .map(|k| ics.iter().find(|c| c.1 == k).map(|c| c.2).ok_or_else(need))
+        .collect::<Run<Vec<_>>>()?;
+    let run = |from: f64, to: f64, y: &[f64], tol: f64| -> Option<Vec<f64>> {
+        if from == to {
+            return Some(y.to_vec());
+        }
+        let mut env = HashMap::new();
+        let field = |x: f64, y: &[f64]| {
+            env.insert(var.to_string(), x);
+            env.extend(names.iter().cloned().zip(y.iter().copied()));
+            let mut out = y[1..].to_vec();
+            out.push(rm::eval(&f, &env).unwrap_or(f64::NAN));
+            out
+        };
+        let path = rm::solve_ode_rk45(field, from, to, y, tol, tol * 0.01, 50_000).ok()?;
+        let reached = path
+            .ts
+            .last()
+            .is_some_and(|x| (x - to).abs() <= 1e-12 * (1. + to.abs()));
+        path.ys
+            .last()
+            .filter(|y| reached && y.iter().all(|v| v.is_finite()))
+            .cloned()
+    };
+    let points = match target {
+        Some(x) => vec![x],
+        None => [0.25, 0.5, 0.75, 1.].map(|h| x0 + h).to_vec(),
+    };
+    let (mut coarse, mut fine, mut at) = (start.clone(), start, x0);
+    let mut gap = 0_f64;
+    let mut output = vec![];
+    for x in points {
+        let step = run(at, x, &coarse, 1e-7).zip(run(at, x, &fine, 1e-10));
+        let Some((c, h)) = step.filter(|(c, h)| {
+            c.iter()
+                .zip(h)
+                .all(|(c, h)| (c - h).abs() <= 1e-5 * (1. + h.abs()))
+        }) else {
+            if output.is_empty() {
+                return Err(fail(
+                    Reason::NoConvergence,
+                    format!("{var} = {x} noktasına güvenilir biçimde ulaşılamadı. Arada bir tekillik olabilir."),
+                ));
+            }
+            a.condition(format!(
+                "{var} = {at} ile {x} arasında çözüm izlenemedi, bir tekillik olabilir"
+            ));
+            break;
+        };
+        (coarse, fine, at) = (c, h, x);
+        gap = coarse
+            .iter()
+            .zip(&fine)
+            .fold(gap, |g, (c, h)| g.max((c - h).abs()));
+        // The endpoint is always listed with its derivatives when it was requested.
+        let shown = if target.is_some() { names.len() } else { 1 };
+        for (name, y) in names.iter().zip(&fine).take(shown) {
+            a.assignments.insert(format!("{name}({x})"), y.to_string());
+            output.push(format!("{name}({x}) ≈ {y}"));
+        }
+        if target.is_some() {
+            a.value = Some(fine[0]);
+        }
+    }
+    a.estimated_error = Some(gap);
+    a.form = Some(SolutionForm::Numerical);
+    a.step("İki toleransta RK45, çözümler karşılaştırıldı");
+    a.success(output.join(", "), Evidence::Numeric);
     Ok(())
 }

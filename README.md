@@ -73,7 +73,7 @@ Choose **Basamak** in the Paper section to set the number of significant digits 
 * **Differential Equations, Transforms & Special Functions**
   * `dsolve` for first- and higher-order equations and linear systems (Airy, Bessel, Legendre and Jacobi solutions included), `ode::series` for Frobenius and Taylor series, `pde::pdsolve` for transport, heat, wave, Laplace and Poisson problems, with sources and time-dependent, flux or Robin boundary data on an interval.
   * Laplace, Fourier, Z, Mellin and Hankel transforms with inverses where tabulated, plus FFT and convolution.
-  * One-variable and multivariable limits, multiple and contour integrals, dilogarithm and elliptic antiderivatives, closed forms of definite integrals and series (`calculus::closed_form`).
+  * One-variable and multivariable limits, multiple and contour integrals, dilogarithm, elliptic and hypergeometric (`₂F₁`) antiderivatives, closed forms of definite integrals and series (`calculus::closed_form`).
   * Matrices as values (`A := …; A^{-1}B`, exact eigenvalues, Jordan form, matrix functions), sets and intervals.
   * `evaluate_decimal_certified` returns proven digits for elementary functions, `Γ`, `erf`, `Si`, `Ci`, `Ei`, `ζ`, Bessel and Airy functions.
   * Known limits of the engine are listed in [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -148,6 +148,9 @@ let result = verify_lean4_code(&lean); // `available: false` if Lean is not inst
 ### Building & Running Tests
 
 ```powershell
+# Before pushing: run the main GitHub checks on a clean copy of the last commit
+python tools/check.py
+
 # Run all pure-Rust library and CLI tests
 cargo test
 

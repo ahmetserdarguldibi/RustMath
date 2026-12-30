@@ -52,6 +52,9 @@ assert_eq!(answer.roots[0].exact.as_deref(), Some("-1"));
 | x^2=4, solve(x^5-x-1,x) | Rasyonel kök, çarpan ayırma, dengelenmiş karmaşık kök hesabı, katsayı ve kalan kontrolü |
 | `x*exp(x)=-0.1` | İki gerçel Lambert W dalı. Karmaşık alanda tam sayı indisli aile. |
 | `sin(x)=0.001*x` | Genlik sınırı ve türevin sıfırlarıyla monoton aralıklara bölme |
+| `exp(x)=x+2`, `x^x=2`, `2^x=x^2` | Yönlü yuvarlamalı aralık aritmetiği. Monoton parçalar ve sonsuzda baskın terim, kök listesinin eksiksiz olduğunu kanıtlar |
+| `floor(x)+x=4.5`, `round(x)=2` | Sıçrama noktalarında bölme. Çözüm nokta, aralık veya boş küme olabilir |
+| `solve(a*x^3+b*x+c=0,x)`, `solve(x^4+a*x+1=0,x)` | Diskriminant ve işaret koşullarıyla Cardano, kosinüs ve Ferrari formülleri |
 | `solve(a*x^4+b=0,x)` | Baş katsayının sıfır olduğu dal, gerçel işaret koşulları veya karmaşık kök ailesi |
 | `bvp(0,2,0,1,0,0,16)`, `dae(-z,z-y,0,1,1,1,64)`, `heat(sin(pi*x),1,1,0.1,16,64)` | [Sayısal sınır problemleri, DAE ve ısı denklemi](#sayısal-diferansiyel-problemler) |
 | sin(x)=0 | Sembolik aile veya sınırlı gerçel kök taraması |
@@ -73,12 +76,14 @@ Varsayılan domain real. Polinom denklemleri için complex ve integer da kullan�
 | Girdi | Sonucun kapsamı |
 |---|---|
 | `solve(a*x^2+b*x+c=0,x)` | Gerçel veya karmaşık bilinmeyeni açıkça belirtin. Polinom katsayılarıyla birinci ve ikinci derecede, baş katsayının sıfır olabildiği dallar da gösterilir. Serbest parametreler için çözüm formülü result alanındadır. |
-| `solve(sin(x)=0,x,314,315)` | Kapalı aralıkta arama. Polinom kökleri aralığa süzülür. Sayısal tarama kısmi sonuç verir. Kök bulunamaması tek başına çözümsüzlük sayılmaz. |
+| `solve(sin(x)=0,x,314,315)` | Kapalı aralıkta arama. Polinom kökleri aralığa süzülür. Aralık aritmetiği bütün parçaları karara bağlarsa liste eksiksizdir. Aksi hâlde sayısal tarama kısmi sonuç verir. Kök bulunamaması tek başına çözümsüzlük sayılmaz. |
 | `-2*x<=-2;x<=3` | Tek değişkenli doğrusal koşulların kesişimi kesin hesaplanır. Genel polinom bölgeleri bağımsız doğrulanmadığı için kısmi sonuçtur. |
 | `x+y=3;x-y=1;2*x=4` | Dikdörtgen doğrusal sistemler rasyonel satır indirgemeyle çözülür. Serbest değişkenler conditions içinde yer alır. |
 | `limit(abs(x)/x,x,0-)` | Soldan yaklaşma. Sağdan yaklaşma için 0+, sonsuzdaki limitler için inf ve -inf yazın. |
 | `integrate(exp(-x),x,0,inf)` | Sonsuz uçlarda sayısal denetim için yarı doğru sonlu aralığa dönüştürülür. İki sonsuz uç varsa integral sıfırda bölünür. |
 | `ode(y'=y,y(0)=2)` | Ana dalın türevleri ve başlangıç koşulları örneklerle denetlenir. Bu kontrol teklik veya tüm dalların eksiksizliği için ispat sağlamaz. |
+| `ode(y'=x^2+y^2,y(0)=0,x=1)` | Kapalı biçim yoksa iki toleransla Runge–Kutta. Son `x=…` istenen noktayı seçer. Nokta verilmezse x₀ sonrasındaki değerler kısmi sonuç olarak gösterilir. Tekilliğe yaklaşılınca hesap durur. |
+| `ode((y')^2+y^2=1)` | y′ için dallara ayırma. Her aile özgün denklemde denetlenir. |
 | `global_minimize(x^2-3*x,x,-2,2)` ve `maximize(sin(x),x,0,7)` | Kapalı aralıkta en çok ikinci dereceden rasyonel polinomlarda uçlar ve durağan nokta kesin karşılaştırılır. Üçüncü pakette daha yüksek dereceler de denetlenir. Kesin kontrol yapılamadığında diferansiyel evrim ve yerel arama yalnız aday verir. Klasik minimize yerel yöntem olarak korunur. |
 
 JSON örnekleri
@@ -330,6 +335,7 @@ lab koşu sonunda JSON üretir. Uyumsuzluk varsa çıkış kodu 1 olur. tasks ve
 - `trace` yöntem seçimini, ara işlemleri ve doğrulama adımlarını içerir. Örneğin `sqrt(x+6)=x` için sağ tarafın negatif olamayacağı belirtilir. Karesi alınan denklemin −2 adayı bu yüzden elenir. Kalan 3 değeri özgün denklemde sınanır.
 - Bir polinomun sayısal kök listesi Sturm aralıklarıyla uyuşmuyorsa çözücü katlı çarpanları ayırıp rasyonel aralıklarda büyük rasyonel işaret hesabıyla yeniden arar. Son değerler `f64` olarak aktarılır. Farklı köklerin bu türde ayırt edilemediği durumlarda kontrol başarısız olabilir.
 - `sin(x)=m*x+b` ve `cos(x)=m*x+b` için m sıfırdan farklıysa sağ tarafın [−1,1] aralığında kalması gerekir. Çözücü bu sınırı kullanıcı aralığıyla kesiştirir. En çok 4096 periyot ve mutlak uç değeri 10¹⁰ olan aralıklarda kritik noktalara göre arar. Daha geniş alanlarda genel yöntemlere döner. Kayan noktalı kritik nokta kontrolü teğet kökleri kaçırabilir.
+- Polinom dışı tek bilinmeyenli denklemlerde `exp`, `ln`, `log`, trigonometrik ve hiperbolik fonksiyonlar, `arctan`, `arcsin`, `arccos`, `sqrt`, `abs`, `erf`, `gamma` ve kuvvetler için kök listesi kanıtlanabilir. Her kutuda ifade sıfırı dışlar, monoton olur veya kesin bir katlı kök içerir. Sınırsız aramada iki yarı doğru ayrıca dışlanır. Kanıt tamamlanırsa durum `Solved` ve kanıt düzeyi `Certified`, kök yoksa `NoSolution` olur. `gamma(x)=3` gibi sonsuz köklü denklemler ve kesin olmayan katlı kökler `Partial` kalır.
 - `exp(m*x+b)=c`, `ln(m*x+b)=c` ve `x*exp(m*x+b)=c` uygun sabitlerle ters fonksiyona indirgenir. Karmaşık üstel ve Lambert W aileleri için örnek istek `{"input":"x*exp(x)=-0.1","domain":"complex"}`. Sonsuz aile `result` içinde gösterilir.
 - `x^2=1;exp(x)=y` gibi sistemlerde kesin yöntemler sonuç vermezse en çok 8 değişken ve 16 denklem için çoklu başlangıç denenir. Ölçekli Levenberg–Marquardt yöntemi güven bölgesini gerçek ve öngörülen azalmaya göre günceller. Sembolik Jacobian hesaplanamadığında sonlu fark kullanır. Doğrulanan satırlar `variables` sırasıyla `components` içine yazılır. Sayısal örnekler `Partial` döner. Özellikle eksik belirlenmiş sistemlerde bunlar çözüm kümesinin tamamını temsil etmez.
 - Rust çağrıları için `rustmath_core::solvers::solve_trust_region(f, jacobian, initial, atol, rtol, limit)` dikdörtgen sistemleri de kabul eder. Sayısal türev için ikinci argümana `|_| None` verin. Toleranslar satır ölçeğinde uygulanır. `residual_norm` özgün ölçekteki Öklid normudur. Tutarsız sistemlerde bir en küçük kareler durağan noktası bulunması tek başına yakınsama sayılmaz.
