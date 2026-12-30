@@ -184,13 +184,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # The Linux CLI needs the glibc of its build machine, so build on an older LTS.
+        os: [ubuntu-24.04, windows-latest]
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.os }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
