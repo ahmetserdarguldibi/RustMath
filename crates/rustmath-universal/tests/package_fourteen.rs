@@ -74,6 +74,10 @@ fn lean() {
             .write_all(file.as_bytes())
             .unwrap();
         assert!(child.wait().unwrap().success());
+        println!(
+            "Lean verified {} root theorems",
+            file.matches("theorem roots_").count()
+        );
     }
     assert!(ok("proof(lean,x/2+1=0,x)").result.contains("(1/2 : ℝ) *"));
     bad("proof(lean,1/x=1,x)");
