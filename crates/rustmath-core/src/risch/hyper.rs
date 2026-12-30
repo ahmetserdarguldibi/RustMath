@@ -628,10 +628,10 @@ pub(crate) fn integrate(e: &Expr, var: &str) -> Option<Expr> {
     algebraic.chain(trig).filter_map(|r| r.ok()).find(|out| confirmed(e, out, var))
 }
 
-/// Whether every fractional power in `e` has a non-negative base.
+/// Whether no fractional power in `e` has a negative base.
 fn principal(e: &Expr, env: &std::collections::HashMap<String, f64>) -> bool {
     use Expr::*;
-    let positive = |a: &Expr| crate::eval(a, env).is_ok_and(|v| v >= 0.);
+    let positive = |a: &Expr| !crate::eval(a, env).is_ok_and(|v| v < 0.);
     match e {
         Call(f, a) => (f != "cbrt" || positive(a)) && principal(a, env),
         Pow(a, b) => (constant(b).is_none_or(|k| k.is_integer()) || positive(a)) && principal(a, env),
@@ -653,8 +653,9 @@ fn confirmed(e: &Expr, out: &Expr, var: &str) -> bool {
         let value = |e: &Expr| crate::eval(e, &env).ok().filter(|v| v.is_finite());
         let Some(want) = value(e) else { continue };
         let (Some(at), Some(got)) = (value(out), value(&slope)) else {
-            // far out the function itself may be lost to rounding
-            if x.abs() < 5. && principal(e, &env) {
+            // far out the function itself may be lost to rounding, but not leave the real domain
+            let outside = !principal(out, &env) || crate::eval(out, &env).is_err_and(|m| m == crate::hypergeometric::DOMAIN);
+            if (x.abs() < 5. || outside) && principal(e, &env) {
                 return false;
             }
             continue;

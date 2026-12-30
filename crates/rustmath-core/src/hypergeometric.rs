@@ -6,7 +6,7 @@ use crate::poly::UniPoly;
 use crate::rational::Rational;
 use crate::special::{e1, gamma, lgamma};
 
-const DOMAIN: &str = "Gerçel tanım kümesi dışında";
+pub(crate) const DOMAIN: &str = "Gerçel tanım kümesi dışında";
 const LOST: &str = "Sonuç çift duyarlıkta güvenilir hesaplanamadı (basamak kaybı)";
 
 fn terminates(a: f64) -> bool {
@@ -97,7 +97,9 @@ fn gauss_far(a: f64, b: f64, c: f64, x: f64) -> Option<f64> {
         if terminates(c - a) {
             return Some(0.0);
         }
-        let front = gamma(c).ok()? * gamma(b - a).ok()? / (gamma(b).ok()? * gamma(c - a).ok()?);
+        // ratios first: the products of two gamma values can underflow
+        let ratio = |p: f64, q: f64| Some(gamma(p).ok().filter(|v| v.is_normal())? / gamma(q).ok().filter(|v| v.is_normal())?);
+        let front = Some(ratio(c, b)? * ratio(b - a, c - a)?).filter(|v| v.is_normal())?;
         Some(front * (-x).powf(-a) * series(&[a, a - c + 1.0], &[a - b + 1.0], 1.0 / x).ok()?)
     };
     Some(part(a, b)? + part(b, a)?).filter(|v| v.is_finite())

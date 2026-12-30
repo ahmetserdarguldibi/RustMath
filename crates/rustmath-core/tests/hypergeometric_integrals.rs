@@ -35,6 +35,7 @@ fn definite_values_match_quadrature() {
         ("(x^2+x)/(2+3*x+5*x^2)^(1/4)", &[(-2.0, 1.5)]),
         ("1/(3*x+5*x^2)^(5/3)", &[(0.3, 2.0), (-3.0, -0.9)]),
         ("(5+7*x)^(3/4)/(2+3*x)^(5/2)", &[(-0.5, 2.0)]),
+        ("(x^2+21*x+110)^(1/4)/(x+10)^2", &[(-9.5, -3.0), (-20.0, -11.5)]),
         ("x^3/sqrt(2+3/x^3)", &[(0.4, 2.0), (-3.0, -1.4)]),
         ("1/(x^2*(2+3*x^(3/2))^(2/3))", &[(0.4, 3.0)]),
         ("(4+12*x^2+9*x^4)^(1/6)", &[(-1.0, 2.0)]),
@@ -77,4 +78,9 @@ fn far_arguments_of_the_gauss_function() {
         let got = hypergeometric::hypergeometric(&[1.0 / 3.0, 0.5], &[1.5], x).unwrap();
         assert!((got - want).abs() < 1e-12 * want, "{x}: {got} vs {want}");
     }
+    // gamma factors near 1e-165, whose products underflow
+    let (a, b, x) = (-0.5, -101.75, -1001.0);
+    let want = (1.0f64 - x).powf(-a) * (1.0 + a * x / ((b - 1.0) * (1.0 - x)));
+    let got = hypergeometric::hypergeometric(&[a, b], &[b - 1.0], x).unwrap();
+    assert!((got - want).abs() < 1e-10 * want, "{got} vs {want}");
 }
